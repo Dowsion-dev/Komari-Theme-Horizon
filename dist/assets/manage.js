@@ -17,9 +17,15 @@
 
     function Z(zh, en) { return KC.lang() === 'en' ? en : zh; }
     function clone(o) { return JSON.parse(JSON.stringify(o)); }
+    // Komari group field: ';' separates multiple groups (e.g. "亚洲;amd")
+    function nodeGroups(n) {
+      var seen = {}, out = [];
+      String(n.group || '').split(';').forEach(function (g) { g = g.trim(); if (g && !seen[g]) { seen[g] = 1; out.push(g); } });
+      return out;
+    }
     function groups() {
       var set = {};
-      S.allNodes.forEach(function (n) { var g = (n.group || '').trim(); if (g) set[g] = true; });
+      S.allNodes.forEach(function (n) { nodeGroups(n).forEach(function (g) { set[g] = true; }); });
       var all = Object.keys(set);
       var ordered = D.groupOrder.filter(function (g) { return set[g]; });
       all.sort().forEach(function (g) { if (ordered.indexOf(g) < 0) ordered.push(g); });
@@ -301,7 +307,7 @@
         var assigned = KC.tasksFor(nd.uuid), cur = KC.toList((D.cardProbeNodeTaskIds || {})[nd.uuid]);
         var sel = '';
         for (var k = 0; k < n; k++) sel += '<select class="m-input" data-node="' + esc(nd.uuid) + '" data-nslot="' + k + '"' + (assigned.length ? '' : ' disabled') + '>' + taskOptions(cur[k] || '', assigned, k === 0 ? Z('跟随全局', 'Use global') : '—') + '</select>';
-        return '<div class="m-node monitor-surface-secondary' + (cur.length ? ' is-set' : '') + '"><div class="m-node-id">' + KC.flagImg(nd.region) + '<b>' + esc(nd.name) + '</b><small>' + esc(nd.group || Z('未设置分组', 'No group')) + ' · ' + Z(assigned.length + ' 个任务', assigned.length + ' tasks') + '</small></div>' +
+        return '<div class="m-node monitor-surface-secondary' + (cur.length ? ' is-set' : '') + '"><div class="m-node-id">' + KC.flagImg(nd.region) + '<b>' + esc(nd.name) + '</b><small>' + esc(nodeGroups(nd).join(' · ') || Z('未设置分组', 'No group')) + ' · ' + Z(assigned.length + ' 个任务', assigned.length + ' tasks') + '</small></div>' +
           '<div class="m-node-sel">' + sel + '</div>' + (cur.length ? '<button type="button" class="m-icon" data-clearnode="' + esc(nd.uuid) + '" title="' + Z('清除覆盖', 'Clear override') + '">' + icon('x') + '</button>' : '<span class="m-icon-ph"></span>') + '</div>';
       }).join('');
       var pingLink = '<a href="/admin/ping" target="_blank" rel="noopener">' + Z('后台 Ping 管理', 'Ping tasks in the admin') + '</a>';
