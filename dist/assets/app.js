@@ -673,6 +673,19 @@
     return list.some(function (x) { x = String(x).toLowerCase(); return x === name || x === id; });
   }
   function groupRank(g) { var i = S.T.groupOrder.indexOf(g); return i < 0 ? 1e6 : i; }
+  // Komari group field: ';' separates multiple groups (e.g. "亚洲;amd"); a node belongs to each of them
+  function nodeGroups(n) {
+    var seen = {}, out = [];
+    String(n.group || '').split(';').forEach(function (g) { g = g.trim(); if (g && !seen[g]) { seen[g] = 1; out.push(g); } });
+    return out;
+  }
+  // for group sections a node appears once, under its first group (groupOrder can promote another one)
+  function primaryGroup(n) {
+    var gs = nodeGroups(n); if (!gs.length) return '';
+    var best = gs[0];
+    gs.forEach(function (g) { if (groupRank(g) < groupRank(best)) best = g; });
+    return best;
+  }
   function sortValue(n, field) {
     var r = rep(n.uuid) || {};
     switch (field) {
@@ -692,7 +705,7 @@
   function visibleNodes() {
     var list = S.nodes.filter(function (n) {
       if (S.filter.country && regionCode(n.region) !== S.filter.country && (n.region || '') !== S.filter.country) return false;
-      if (S.filter.group && (n.group || '') !== S.filter.group) return false;
+      if (S.filter.group && nodeGroups(n).indexOf(S.filter.group) < 0) return false;
       return true;
     });
     var field = S.T.enableHomeSort ? S.sort.field : S.T.homeSortField;
@@ -701,8 +714,9 @@
     var idx = {}; S.nodes.forEach(function (n, i) { idx[n.uuid] = i; });
     list.sort(function (a, b) {
       if (S.T.groupSections) {
-        var g = groupRank(a.group || '') - groupRank(b.group || ''); if (g) return g;
-        var gs = String(a.group || '').localeCompare(String(b.group || '')); if (gs) return gs;
+        var pa = primaryGroup(a), pb = primaryGroup(b);
+        var g = groupRank(pa) - groupRank(pb); if (g) return g;
+        var gs = pa.localeCompare(pb); if (gs) return gs;
       }
       if (field !== 'default') { var oa = isOnline(a.uuid) ? 0 : 1, ob = isOnline(b.uuid) ? 0 : 1; if (oa !== ob) return oa - ob; }
       var va = sortValue(a, field), vb = sortValue(b, field);
@@ -959,8 +973,7 @@
     S.nodes.forEach(function (n) {
       var c = regionCode(n.region) || (n.region || '').trim();
       if (c) { countries[c] = countries[c] || { n: 0, region: n.region }; countries[c].n++; }
-      var g = (n.group || '').trim();
-      if (g) groups[g] = (groups[g] || 0) + 1;
+      nodeGroups(n).forEach(function (g) { groups[g] = (groups[g] || 0) + 1; });
     });
     var html = '';
     var ck = Object.keys(countries).sort();
@@ -1110,7 +1123,7 @@
       swapU: num(r.swap && r.swap.used), swapT: num(r.swap && r.swap.total) || num(n.swap_total),
       net: r.network || {}, load: r.load || {}, conn: r.connections || {},
       cores: num(r.cpu && r.cpu.cores) || num(n.cpu_cores),
-      group: S.T.showCardGroup ? (n.group || '').trim() : ''
+      group: S.T.showCardGroup ? nodeGroups(n).join(' · ') : ''
     };
   }
 
@@ -1294,7 +1307,7 @@
       var html = '', lastGroup = null;
       nodes.forEach(function (n) {
         if (groupBy) {
-          var g = (n.group || '').trim() || _t('Ungrouped', '未分组');
+          var g = primaryGroup(n) || _t('Ungrouped', '未分组');
           if (g !== lastGroup) { html += '<div class="group-title">' + esc(g) + '</div>'; lastGroup = g; }
         }
         html += '<div role="button" tabindex="0" data-uuid="' + esc(n.uuid) + '" class="node-monitor-card monitor-surface-primary monitor-hover' + (S.view === 'compact' ? ' is-compact' : '') + '"></div>';
@@ -1506,7 +1519,7 @@
     var n = S.byId[m.uuid]; if (!n) return;
     var on = isOnline(m.uuid), parts = [];
     if (n.region) parts.push(flagImg(n.region) + ' ' + esc(regionLabel(n.region)));
-    if (n.group && S.T.showCardGroup) parts.push(esc(n.group));
+    var ngs = nodeGroups(n); if (ngs.length && S.T.showCardGroup) parts.push(esc(ngs.join(' · ')));
     if (n.arch) parts.push(esc(n.arch));
     setHTML($('#modal-head'),
       '<div class="modal-ident"><div class="modal-os monitor-chip">' + osIcon(n.os, true) + '</div><div style="min-width:0">' +
